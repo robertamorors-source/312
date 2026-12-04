@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>312</title>
+<meta name="theme-color" content="#ECEBE5">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#ECEBE5;
+    --card:#F7F7F3;
+    --ink:#161616;
+    --muted:#8A8A82;
+    --line:#E3E2DA;
+    --lime:#C9F27B;
+    --lilac:#DCD3F7;
+    --peach:#FBD1A9;
+    --blue:#3E6CF0;
+    --pink:#FF4F8B;
+    --ok:#2E7D4F;
+    --err:#D7263D;
+    --r-xl:32px; --r-lg:22px; --r-md:16px;
+    --font:"Urbanist","Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.4;
+    font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:22px 16px 56px;
+    display:grid;gap:16px;grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"top" "cards" "inputs" "breakdown" "history"}
+  @media (min-width:900px){
+    .wrap{padding:40px 28px 72px;gap:20px 28px;grid-template-columns:minmax(340px,420px) minmax(0,1fr);
+      grid-template-areas:"top top" "inputs cards" "inputs breakdown" "history history"}
+  }
+  .top{grid-area:top}.cards{grid-area:cards}.inputs{grid-area:inputs}.breakdown{grid-area:breakdown}.history{grid-area:history}
+
+  /* Topo */
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 4px 6px}
+  .brand{font-weight:800;font-size:44px;letter-spacing:-.04em;line-height:1}
+  .brand small{display:block;font-size:14px;font-weight:500;letter-spacing:0;color:var(--muted);margin-top:4px}
+  .month{display:flex;align-items:center;gap:4px;background:var(--card);border-radius:999px;padding:5px}
+  .month button{border:none;background:var(--bg);color:var(--ink);width:38px;height:38px;border-radius:50%;
+    font:600 20px var(--font);cursor:pointer;line-height:1}
+  .month button:hover{background:var(--lime)}
+  .month-label{font-weight:700;font-size:16px;min-width:7.5ch;text-align:center;text-transform:capitalize;line-height:1.1}
+  .month-label small{display:block;font-size:12px;font-weight:500;color:var(--muted)}
+
+  /* Cards de valor */
+  .cards{display:grid;gap:12px;grid-template-columns:1fr}
+  @media (min-width:560px){.cards{grid-template-columns:1fr 1fr}}
+  .pcard{border-radius:var(--r-xl);padding:24px 24px 22px;position:relative;overflow:hidden;min-height:184px;
+    display:flex;flex-direction:column;justify-content:space-between}
+  .pcard.r{background:var(--ink);color:#fff}
+  .pcard.l{background:var(--lime);color:var(--ink)}
+  .who{font-size:16px;font-weight:600;opacity:.85}
+  .value{font-weight:700;letter-spacing:-.03em;line-height:1;font-size:clamp(44px,11vw,58px);margin:14px 0 16px;white-space:nowrap}
+  .value .cur{font-size:.42em;font-weight:600;letter-spacing:0;margin-right:.2em;vertical-align:.8em}
+  .value .cents{font-size:.5em;font-weight:600}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;border-radius:10px;padding:7px 11px;align-self:flex-start}
+  .pcard.r .chip{background:var(--lime);color:var(--ink)}
+  .pcard.l .chip{background:rgba(255,255,255,.55)}
+  .spark{position:absolute;right:22px;top:20px;width:30px;height:30px;color:var(--lime)}
+  .pcard.l .spark{color:var(--ink)}
+  .cards.empty .value{opacity:.3}
+
+  /* Painéis */
+  .panel{background:var(--card);border-radius:var(--r-xl);padding:22px 20px}
+  .ptitle{font-size:18px;font-weight:700;margin-bottom:14px;display:flex;justify-content:space-between;align-items:baseline}
+  .ptitle span{font-size:14px;font-weight:500;color:var(--muted)}
+
+  /* Campos */
+  .field{display:block;margin-bottom:12px}
+  .field .lab{display:flex;justify-content:space-between;font-size:14px;font-weight:600;margin:0 4px 6px}
+  .field .lab small{font-weight:500;color:var(--muted)}
+  .box{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--line);border-radius:var(--r-md);padding:0 14px 0 8px;height:58px}
+  .box:focus-within{border-color:var(--ink)}
+  .tile{width:40px;height:40px;border-radius:12px;flex:none;display:grid;place-items:center;font-size:13px;font-weight:700}
+  .box .rs{color:var(--muted);font-weight:600;font-size:15px}
+  .box input{flex:1;min-width:0;border:none;outline:none;background:transparent;text-align:right;
+    font:700 20px var(--font);color:var(--ink);font-variant-numeric:tabular-nums}
+  .box input::placeholder{color:#C9C8C0}
+  .field.ar .box{border-color:var(--pink)}
+  .field.ar .lab{color:var(--pink)}
+  .field.invalid .box{border-color:var(--err);background:#FFF3F4}
+  .field.invalid input{color:var(--err)}
+  .msg{font-size:14px;font-weight:600;color:var(--err);min-height:1.2em;margin:2px 4px 10px}
+  .btn{width:100%;height:58px;border:none;border-radius:var(--r-md);background:var(--lime);color:var(--ink);
+    font:700 17px var(--font);cursor:pointer}
+  .btn:disabled{background:var(--line);color:var(--muted);cursor:not-allowed}
+  .status{display:block;text-align:center;font-size:13px;font-weight:500;color:var(--muted);margin-top:10px;min-height:1.2em}
+  .status.saved{color:var(--ok)}
+
+  /* Conta aberta */
+  .row{display:flex;justify-content:space-between;gap:14px;padding:9px 4px;font-size:15px;font-weight:500}
+  .row .v{white-space:nowrap;font-weight:600}
+  .row.sub{color:var(--muted)}
+  .row.strong{border-top:1.5px solid var(--line);margin-top:6px;padding-top:14px;font-weight:700;font-size:16px}
+  .row.strong .v{font-weight:800}
+  .row.accent{color:var(--pink)}
+  .check{margin-top:14px;padding:13px 16px;border-radius:var(--r-md);background:#E3F4E6;color:var(--ok);font-size:14px;font-weight:600}
+  .check.bad{background:#FDE7EA;color:var(--err)}
+  .note{font-size:14px;color:var(--muted);padding:4px}
+
+  /* Histórico */
+  .history ul{list-style:none}
+  .history li + li{border-top:1.5px solid var(--line)}
+  .history li button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;align-items:center;gap:14px;padding:12px 4px}
+  .history .mt{width:46px;height:46px;border-radius:14px;background:var(--ink);color:#fff;display:grid;place-items:center;
+    font-size:13px;font-weight:700;text-transform:lowercase;flex:none}
+  .history li.current .mt{background:var(--lime);color:var(--ink)}
+  .history .info{flex:1;min-width:0}
+  .history .m{font-weight:700;font-size:15px;text-transform:capitalize}
+  .history .y{font-size:13px;color:var(--muted)}
+  .history .vals{text-align:right;font-size:14px;line-height:1.5;white-space:nowrap}
+  .history .vals span{color:var(--muted);font-weight:500;margin-right:6px}
+  .history .vals b{font-weight:700}
+  .history .none{color:var(--muted);font-size:14px;padding:6px 4px}
+  .foot{font-size:12px;color:var(--muted);text-align:center;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">312<small>contas da casa</small></div>
+    <div class="month">
+      <button type="button" id="prev" aria-label="Mês anterior">&#8249;</button>
+      <div class="month-label" id="monthLabel"></div>
+      <button type="button" id="next" aria-label="Próximo mês">&#8250;</button>
+    </div>
+  </header>
+
+  <section class="cards" id="pay" aria-live="polite">
+    <div class="pcard r">
+      <svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0c.7 6.6 5.4 11.3 12 12-6.6.7-11.3 5.4-12 12-.7-6.6-5.4-11.3-12-12C6.6 11.3 11.3 6.6 12 0z"/></svg>
+      <div class="who">Roberta paga</div>
+      <div class="value" id="vR"></div>
+      <div class="chip" id="chipR">metade + ar-condicionado</div>
+    </div>
+    <div class="pcard l">
+      <svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0c.7 6.6 5.4 11.3 12 12-6.6.7-11.3 5.4-12 12-.7-6.6-5.4-11.3-12-12C6.6 11.3 11.3 6.6 12 0z"/></svg>
+      <div class="who">Letícia paga</div>
+      <div class="value" id="vL"></div>
+      <div class="chip">metade das contas</div>
+    </div>
+  </section>
+
+  <section class="panel inputs">
+    <div class="ptitle">Contas do mês</div>
+    <form id="form" autocomplete="off" novalidate>
+      <label class="field"><div class="lab">Aluguel</div>
+        <div class="box"><span class="tile" style="background:var(--lilac)">AL</span><span class="rs">R$</span><input id="aluguel" inputmode="decimal" placeholder="0,00"></div></label>
+      <label class="field"><div class="lab">Condomínio</div>
+        <div class="box"><span class="tile" style="background:var(--peach)">CO</span><span class="rs">R$</span><input id="condominio" inputmode="decimal" placeholder="0,00"></div></label>
+      <label class="field"><div class="lab">Água</div>
+        <div class="box"><span class="tile" style="background:var(--blue);color:#fff">AG</span><span class="rs">R$</span><input id="agua" inputmode="decimal" placeholder="0,00"></div></label>
+      <label class="field"><div class="lab">Gás</div>
+        <div class="box"><span class="tile" style="background:var(--bg)">GS</span><span class="rs">R$</span><input id="gas" inputmode="decimal" placeholder="0,00"></div></label>
+      <label class="field"><div class="lab">Energia <small>conta inteira</small></div>
+        <div class="box"><span class="tile" style="background:var(--lime)">EN</span><span class="rs">R$</span><input id="energia" inputmode="decimal" placeholder="0,00"></div></label>
+      <label class="field ar"><div class="lab">Ar-condicionado <small>parte da energia, só Roberta</small></div>
+        <div class="box"><span class="tile" style="background:var(--pink);color:#fff">AR</span><span class="rs">R$</span><input id="ar" inputmode="decimal" placeholder="0,00"></div></label>
+    </form>
+    <div class="msg" id="msg" role="alert"></div>
+    <button class="btn" id="save" type="button" disabled>Salvar mês</button>
+    <span class="status" id="status"></span>
+  </section>
+
+  <section class="panel breakdown">
+    <div class="ptitle">Como chegamos nisso</div>
+    <div id="breakdown"></div>
+  </section>
+
+  <section class="panel history">
+    <div class="ptitle">Meses salvos</div>
+    <ul id="history"></ul>
+    <p class="foot" id="foot"></p>
+  </section>
+</div>
+
+<script>
+/* ============ CONFIGURAÇÃO ============
+   Cole aqui o link do script da planilha Google.
+   Vazio = modo prévia (salva só neste aparelho). */
+const API_URL = "https://script.google.com/macros/s/AKfycbxFuiQXKPAD_7z2mRNXrED2qrddW8n64cpUeVMI5wYVtpP9nZBgFlfmmDjIvJBw804QMw/exec";
+/* ===================================== */
+
+const FIELDS = [
+  {id:"aluguel", nome:"Aluguel"},
+  {id:"condominio", nome:"Condomínio"},
+  {id:"agua", nome:"Água"},
+  {id:"gas", nome:"Gás"},
+  {id:"energia", nome:"Energia"},
+  {id:"ar", nome:"Ar-condicionado"},
+];
+const MESES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+const $ = id => document.getElementById(id);
+
+let months = {};          // "2026-12" -> {aluguel:centavos,...}
+let current = monthKey(new Date());
+let dirty = false;
+
+function monthKey(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
+function shiftMonth(key, n){ const [y,m]=key.split("-").map(Number); return monthKey(new Date(y, m-1+n, 1)); }
+function monthName(key){ const [y,m]=key.split("-").map(Number); return {m:MESES[m-1], y}; }
+
+/* Converte texto em centavos inteiros. Aceita 1.234,56 / 1234,56 / 1234.56 / 1234. Retorna null se vazio, NaN se inválido. */
+function parseCents(raw){
+  let s = String(raw).replace(/R\$|\s/g,"");
+  if(s==="") return null;
+  if(!/^[\d.,]+$/.test(s)) return NaN;
+  const lastC = s.lastIndexOf(","), lastD = s.lastIndexOf(".");
+  let intPart, decPart = "";
+  if(lastC>-1 || lastD>-1){
+    let sep;
+    if(lastC>-1 && lastD>-1) sep = lastC>lastD ? "," : ".";
+    else if(lastC>-1) sep = ",";
+    else {
+      // só pontos: "1.500" ou "1.500.000" = milhar; "15.5" ou "15.50" = decimal
+      const after = s.length-lastD-1;
+      sep = (after===3) ? null : ".";
+    }
+    if(sep){
+      const i = s.lastIndexOf(sep);
+      intPart = s.slice(0,i); decPart = s.slice(i+1);
+      if((sep==="," && intPart.includes(",")) || (sep==="." && intPart.includes("."))) return NaN;
+    } else intPart = s;
+    // separadores de milhar no inteiro precisam estar em grupos de 3
+    const other = /[.,]/;
+    if(other.test(intPart)){
+      if(!/^\d{1,3}([.,]\d{3})+$/.test(intPart)) return NaN;
+      intPart = intPart.replace(/[.,]/g,"");
+    }
+  } else intPart = s;
+  if(intPart==="") intPart="0";
+  if(!/^\d+$/.test(intPart) || !/^\d{0,2}$/.test(decPart)) return NaN;
+  const cents = Number(intPart)*100 + Number((decPart+"00").slice(0,2));
+  if(!Number.isSafeInteger(cents)) return NaN;
+  return cents;
+}
+
+function fmt(c){
+  const neg = c<0; c=Math.abs(c);
+  const r = Math.floor(c/100), d = String(c%100).padStart(2,"0");
+  return (neg?"-":"")+r.toString().replace(/\B(?=(\d{3})+(?!\d))/g,".")+","+d;
+}
+
+/* Regra da casa, toda em centavos */
+function calc(v){
+  const energiaSemAr = v.energia - v.ar;
+  const contas = v.aluguel + v.condominio + v.agua + v.gas + energiaSemAr;
+  const leticia = Math.floor(contas/2);
+  const metadeR = contas - leticia;            // se sobrar 1 centavo, fica com a Roberta
+  const roberta = metadeR + v.ar;
+  const total = v.aluguel + v.condominio + v.agua + v.gas + v.energia;
+  return {energiaSemAr, contas, leticia, metadeR, roberta, total, sobra: metadeR-leticia, confere: roberta+leticia===total};
+}
+
+function readForm(){
+  const vals = {}, errors = []; let missing = 0;
+  FIELDS.forEach(f=>{
+    const el = $(f.id), c = parseCents(el.value);
+    el.closest(".field").classList.toggle("invalid", Number.isNaN(c));
+    if(c===null) missing++;
+    else if(Number.isNaN(c)) errors.push(f.nome+": valor inválido. Use só números, ex: 1.234,56");
+    vals[f.id]=c;
+  });
+  if(!errors.length && vals.ar!==null && vals.energia!==null && vals.ar>vals.energia){
+    errors.push("O ar-condicionado não pode ser maior que a conta de energia.");
+    $("ar").closest(".field").classList.add("invalid");
+  }
+  return {vals, errors, missing};
+}
+
+function setValue(el, cents){
+  el.textContent="";
+  const cur=document.createElement("span"); cur.className="cur"; cur.textContent="R$";
+  const s = fmt(cents), [a,b]=s.split(",");
+  const cs=document.createElement("span"); cs.className="cents"; cs.textContent=","+b;
+  el.append(cur, document.createTextNode(a), cs);
+}
+
+function row(parent, label, value, cls){
+  const d=document.createElement("div"); d.className="row"+(cls?" "+cls:"");
+  const l=document.createElement("span"); l.textContent=label;
+  const v=document.createElement("span"); v.className="v"; v.textContent=value;
+  d.append(l,v); parent.append(d);
+}
+
+function render(){
+  const {vals, errors, missing} = readForm();
+  $("msg").textContent = errors[0] || "";
+  const ok = !errors.length && !missing;
+  $("save").disabled = !ok || !dirty;
+  const pay=$("pay"), bd=$("breakdown");
+  bd.textContent="";
+  if(!ok){
+    pay.classList.add("empty");
+    setValue($("vR"),0); setValue($("vL"),0);
+    $("chipR").textContent = "metade + ar-condicionado";
+    const p=document.createElement("p"); p.className="note";
+    p.textContent = errors.length ? "Corrija o campo marcado para ver a divisão." :
+      (missing===6 ? "Preencha as contas do mês. Se não teve gasto, coloque 0." : "Falta"+(missing>1?"m ":" ")+missing+" campo"+(missing>1?"s":"")+" para fechar a conta.");
+    bd.append(p);
+    return;
+  }
+  pay.classList.remove("empty");
+  const r = calc(vals);
+  setValue($("vR"), r.roberta); setValue($("vL"), r.leticia);
+  $("chipR").textContent = "metade + ar de R$ "+fmt(vals.ar);
+
+  row(bd,"Aluguel", fmt(vals.aluguel));
+  row(bd,"Condomínio", fmt(vals.condominio));
+  row(bd,"Água", fmt(vals.agua));
+  row(bd,"Gás", fmt(vals.gas));
+  row(bd,"Energia sem o ar ("+fmt(vals.energia)+" − "+fmt(vals.ar)+")", fmt(r.energiaSemAr));
+  row(bd,"Contas divididas", fmt(r.contas), "strong");
+  row(bd,"Metade para cada", fmt(r.leticia)+(r.sobra?" (+0,01 Roberta)":""), "sub");
+  row(bd,"Ar-condicionado, só Roberta", "+ "+fmt(vals.ar), "accent");
+  const c=document.createElement("div"); c.className="check"+(r.confere?"":" bad");
+  c.textContent = r.confere
+    ? "Conferido: "+fmt(r.roberta)+" + "+fmt(r.leticia)+" = "+fmt(r.total)+", igual ao total das contas."
+    : "Erro na conferência: a soma não bate com o total. Não use estes valores.";
+  bd.append(c);
+}
+
+function fillForm(){
+  const m = months[current];
+  FIELDS.forEach(f=>{ $(f.id).value = (m && m[f.id]!=null) ? fmt(m[f.id]) : ""; });
+  dirty=false; render(); renderMonth(); renderHistory();
+  setStatus(m ? (m.atualizado ? "Salvo em "+new Date(m.atualizado).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "Salvo") : "", !!m);
+}
+
+function renderMonth(){
+  const {m,y}=monthName(current);
+  const el=$("monthLabel"); el.textContent=m;
+  const s=document.createElement("small"); s.textContent=y; el.append(s);
+}
+
+function renderHistory(){
+  const ul=$("history"); ul.textContent="";
+  const keys=Object.keys(months).sort().reverse();
+  if(!keys.length){ const li=document.createElement("li"); li.className="none"; li.textContent="Nenhum mês salvo ainda."; ul.append(li); return; }
+  keys.forEach(k=>{
+    const r=calc(months[k]), {m,y}=monthName(k);
+    const li=document.createElement("li"); if(k===current) li.className="current";
+    const b=document.createElement("button"); b.type="button";
+    const mt=document.createElement("span"); mt.className="mt"; mt.textContent=m.slice(0,3);
+    const info=document.createElement("span"); info.className="info";
+    const a=document.createElement("div"); a.className="m"; a.textContent=m;
+    const yy=document.createElement("div"); yy.className="y"; yy.textContent=y;
+    info.append(a,yy);
+    const vals=document.createElement("span"); vals.className="vals";
+    [["Roberta",r.roberta],["Letícia",r.leticia]].forEach(([n,v])=>{
+      const d=document.createElement("div"); const s=document.createElement("span"); s.textContent=n;
+      const bb=document.createElement("b"); bb.textContent=fmt(v); d.append(s,bb); vals.append(d); });
+    b.append(mt,info,vals); b.onclick=()=>{ if(confirmLeave()){ current=k; fillForm(); window.scrollTo({top:0,behavior:"smooth"}); } };
+    li.append(b); ul.append(li);
+  });
+}
+
+function setStatus(t, saved){ const s=$("status"); s.textContent=t; s.className="status"+(saved?" saved":""); }
+function confirmLeave(){ return !dirty || window.confirm("Os valores deste mês não foram salvos. Sair mesmo assim?"); }
+
+/* ---------- Armazenamento ---------- */
+const LS="casa312";
+function lsLoad(){ try{ return JSON.parse(localStorage.getItem(LS))||{}; }catch(e){ return {}; } }
+function lsSave(){ try{ localStorage.setItem(LS, JSON.stringify(months)); }catch(e){} }
+
+async function load(){
+  if(!API_URL){ months=lsLoad(); return; }
+  setStatus("Carregando...");
+  const res = await fetch(API_URL+"?t="+Date.now());
+  const data = await res.json();
+  months = data.months || {};
+}
+
+async function save(){
+  const {vals, errors, missing}=readForm();
+  if(errors.length||missing) return;
+  const r=calc(vals); if(!r.confere) return;
+  const rec={...vals, atualizado:new Date().toISOString()};
+  $("save").disabled=true; setStatus("Salvando...");
+  try{
+    if(API_URL){
+      const res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({mes:current, ...rec})});
+      const data=await res.json(); if(!data.ok) throw new Error(data.erro||"falha");
+      months=data.months||months; months[current]=months[current]||rec;
+    } else { months[current]=rec; lsSave(); }
+    fillForm();
+  }catch(e){
+    setStatus("Não foi possível salvar. Verifique a internet e tente de novo.");
+    $("save").disabled=false;
+  }
+}
+
+/* ---------- Eventos ---------- */
+FIELDS.forEach(f=>{
+  const el=$(f.id);
+  el.addEventListener("input",()=>{ dirty=true; setStatus("Alterações não salvas"); render(); });
+  el.addEventListener("blur",()=>{ const c=parseCents(el.value); if(c!==null && !Number.isNaN(c)) el.value=fmt(c); });
+  el.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); const i=FIELDS.findIndex(x=>x.id===f.id); if(i<FIELDS.length-1) $(FIELDS[i+1].id).focus(); else el.blur(); } });
+});
+$("save").onclick=save;
+$("prev").onclick=()=>{ if(confirmLeave()){ current=shiftMonth(current,-1); fillForm(); } };
+$("next").onclick=()=>{ if(confirmLeave()){ current=shiftMonth(current,1); fillForm(); } };
+window.addEventListener("beforeunload",e=>{ if(dirty){ e.preventDefault(); e.returnValue=""; } });
+
+$("foot").textContent = API_URL ? "Os valores ficam salvos na planilha da casa." : "Modo prévia: os valores ficam salvos só neste aparelho.";
+renderMonth();
+load().then(fillForm).catch(()=>{ fillForm(); setStatus("Não foi possível carregar os meses salvos. Recarregue a página."); });
+</script>
+</body>
+</html>
