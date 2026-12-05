@@ -5,9 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>312</title>
 <meta name="theme-color" content="#ECEBE5">
+<script>
+/* ============ CONFIGURAÇÃO ============
+   Link do script da planilha Google. Vazio = modo prévia (salva só neste aparelho). */
+var API_URL = "https://script.google.com/macros/s/AKfycbxFuiQXKPAD_7z2mRNXrED2qrddW8n64cpUeVMI5wYVtpP9nZBgFlfmmDjIvJBw804QMw/exec";
+/* ===================================== */
+// pede os dados da planilha já no começo, antes do resto da página
+if(API_URL){ try{ window.__api = fetch(API_URL+"?t="+Date.now()).then(function(r){ return r.json(); }); window.__api.catch(function(){}); }catch(e){} }
+</script>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap">
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
 <style>
   :root{
     --bg:#ECEBE5;
@@ -218,11 +230,7 @@
 </div>
 
 <script>
-/* ============ CONFIGURAÇÃO ============
-   Cole aqui o link do script da planilha Google.
-   Vazio = modo prévia (salva só neste aparelho). */
-const API_URL = "https://script.google.com/macros/s/AKfycbxFuiQXKPAD_7z2mRNXrED2qrddW8n64cpUeVMI5wYVtpP9nZBgFlfmmDjIvJBw804QMw/exec";
-/* ===================================== */
+/* O link da planilha (API_URL) fica no topo do arquivo, dentro do <head>. */
 
 const FIELDS = [
   {id:"aluguel", nome:"Aluguel"},
@@ -244,6 +252,9 @@ let current = pedido || monthKey(new Date());
 let dirty = false;
 let loading = true;
 let loadError = false;
+let syncing = false;     // mostrando a cópia guardada no aparelho enquanto confere com a planilha
+let offline = false;     // planilha não respondeu, mas há cópia guardada
+let navegou = false;
 
 function monthKey(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
 function shiftMonth(key, n){ const [y,m]=key.split("-").map(Number); return monthKey(new Date(y, m-1+n, 1)); }
@@ -355,7 +366,7 @@ function render(){
   const {vals, errors, missing} = readForm();
   $("msg").textContent = errors[0] || "";
   const ok = !errors.length && !missing;
-  $("save").disabled = !ok || !dirty;
+  $("save").disabled = !ok || !dirty || syncing;
   const pay=$("pay"), bd=$("breakdown");
   bd.textContent="";
   if(!ok){
@@ -414,18 +425,32 @@ function renderSeal(){
   let cls, t, sub, envia=false;
   if(loading){ cls="loading"; t="Carregando os meses salvos..."; sub="pode levar alguns segundos"; }
   else if(loadError){ cls="error"; t="Não deu para carregar a planilha"; sub="Recarregue a página antes de lançar valores."; }
+  else if(offline){ cls="error"; t=m ? Nome+" (última versão vista aqui)" : Nome+" sem dados neste aparelho"; sub="Sem resposta da planilha. Recarregue para conferir e poder editar."; }
   else if(m && dirty){ cls="changed"; t="Você alterou os valores de "+nome; sub="Salve de novo para atualizar o mês fechado."; }
   else if(m){ cls="closed"; t=Nome+" está fechado"; sub="Contas feitas e salvas"+quando(m)+"."; envia=true; }
   else { cls=""; t=Nome+" ainda não foi fechado"; sub="Preencha as contas e toque em Salvar mês."; }
+  if(syncing && !offline && !loading) sub+=" Conferindo com a planilha...";
   seal.className="seal"+(cls?" "+cls:"");
   $("sealT").textContent=t; $("sealS").textContent=sub;
-  $("send").hidden=!envia;
+  $("send").hidden=!envia || syncing;
 }
 
 function setLoading(on){
   loading=on;
   FIELDS.forEach(f=>{ $(f.id).disabled=on; });
   $("prev").disabled=on; $("next").disabled=on;
+}
+function setSyncing(on){
+  syncing=on;
+  FIELDS.forEach(f=>{ $(f.id).disabled=on; });
+}
+/* cópia da planilha guardada no aparelho, para abrir na hora */
+const CACHE="casa312-cache";
+function cacheLoad(){ try{ const c=JSON.parse(localStorage.getItem(CACHE)); return c && c.months ? cleanMonths(c.months) : null; }catch(e){ return null; } }
+function cacheSave(){ try{ localStorage.setItem(CACHE, JSON.stringify({months, at:Date.now()})); }catch(e){} }
+function abrirPadrao(){
+  // sem ?mes= e mês atual vazio: abre o último mês fechado
+  if(!pedido && !navegou && !months[current]){ const ks=Object.keys(months).sort(); if(ks.length) current=ks[ks.length-1]; }
 }
 
 /* Resumo para mandar à Letícia, sempre com os valores salvos */
@@ -465,9 +490,12 @@ async function gerarImagem(){
   c.font=F(700,28); c.fillText("Fechado"+quando(m),P+60,yy+42);
   // cards
   yy+=64+28; const cwid=(CW-24)/2;
-  const card=(x,bg,fg,quem,val,chip,chipBg,chipFg)=>{
+  const card=(x,bg,fg,quem,val,chip,chipBg,chipFg,spark)=>{
     rrect(x,c,yy,cwid,ch,44); c.fillStyle=bg; c.fill();
     c.fillStyle=fg; c.globalAlpha=.85; c.font=F(600,30); c.fillText(quem,x+36,yy+62); c.globalAlpha=1;
+    // estrela igual à da interface (mesmo desenho, 52px)
+    c.save(); c.translate(x+cwid-36-52, yy+30); c.scale(52/24,52/24); c.fillStyle=spark;
+    c.fill(new Path2D("M12 0c.7 6.6 5.4 11.3 12 12-6.6.7-11.3 5.4-12 12-.7-6.6-5.4-11.3-12-12C6.6 11.3 11.3 6.6 12 0z")); c.restore();
     const [a,b]=fmt(val).split(",");
     // mede R$ + inteiro + centavos juntos e reduz até caber no card
     let big=96; for(;;){ const rs0=Math.round(big*.42), cs0=Math.round(big*.5);
@@ -482,8 +510,8 @@ async function gerarImagem(){
     rrect(x+36,c,yy+214,Math.min(tw+32,cwid-72),48,14); c.fillStyle=chipBg; c.fill();
     c.fillStyle=chipFg; c.fillText(chip,x+52,yy+246);
   };
-  card(P,"#161616","#FFFFFF","Roberta paga",r.roberta,"metade + ar de R$ "+fmt(m.ar),"#C9F27B","#161616");
-  card(P+cwid+24,"#C9F27B","#161616","Letícia paga",r.leticia,"metade, já com a vaga","rgba(255,255,255,.55)","#161616");
+  card(P,"#161616","#FFFFFF","Roberta paga",r.roberta,"metade + ar de R$ "+fmt(m.ar),"#C9F27B","#161616","#C9F27B");
+  card(P+cwid+24,"#C9F27B","#161616","Letícia paga",r.leticia,"metade, já com a vaga","rgba(255,255,255,.55)","#161616","#161616");
   // conta aberta
   yy+=ch+40;
   rrect(P,c,yy,CW,BH,44); c.fillStyle="#F7F7F3"; c.fill();
@@ -554,7 +582,7 @@ function renderHistory(){
     [["Roberta",r.roberta],["Letícia",r.leticia]].forEach(([n,v])=>{
       const d=document.createElement("div"); const s=document.createElement("span"); s.textContent=n;
       const bb=document.createElement("b"); bb.textContent=fmt(v); d.append(s,bb); vals.append(d); });
-    b.append(mt,info,vals); b.onclick=()=>{ if(confirmLeave()){ current=k; fillForm(); window.scrollTo({top:0,behavior:"smooth"}); } };
+    b.append(mt,info,vals); b.onclick=()=>{ if(confirmLeave()){ navegou=true; current=k; fillForm(); window.scrollTo({top:0,behavior:"smooth"}); } };
     li.append(b); ul.append(li);
   });
 }
@@ -580,9 +608,9 @@ function cleanMonths(obj){
 
 async function load(){
   if(!API_URL){ months=cleanMonths(lsLoad()); return; }
-  setStatus("Carregando...");
-  const res = await fetch(API_URL+"?t="+Date.now());
-  const data = await res.json();
+  const cedo = window.__api; window.__api = null;
+  const data = cedo ? await cedo : await (await fetch(API_URL+"?t="+Date.now())).json();
+  if(!data || typeof data.months!=="object") throw new Error("resposta inválida");
   months = cleanMonths(data.months);
 }
 
@@ -608,7 +636,7 @@ async function save(){
   }
   months=cleanMonths(data.months);
   if(!months[mes]) months[mes]=rec;
-  loadError=false;
+  loadError=false; offline=false; cacheSave();
   try{ fillForm(); }catch(e){ setStatus("Salvo, mas a página não conseguiu atualizar. Recarregue."); }
 }
 
@@ -621,18 +649,26 @@ FIELDS.forEach(f=>{
 });
 $("save").onclick=save;
 $("send").onclick=enviar;
-$("prev").onclick=()=>{ if(confirmLeave()){ current=shiftMonth(current,-1); fillForm(); } };
-$("next").onclick=()=>{ if(confirmLeave()){ current=shiftMonth(current,1); fillForm(); } };
+$("prev").onclick=()=>{ if(confirmLeave()){ navegou=true; current=shiftMonth(current,-1); fillForm(); } };
+$("next").onclick=()=>{ if(confirmLeave()){ navegou=true; current=shiftMonth(current,1); fillForm(); } };
 window.addEventListener("beforeunload",e=>{ if(dirty){ e.preventDefault(); e.returnValue=""; } });
 
 $("foot").textContent = API_URL ? "Os valores ficam salvos na planilha da casa." : "Modo prévia: os valores ficam salvos só neste aparelho.";
-renderMonth(); setLoading(true); render(); renderSeal();
+renderMonth();
+const guardado = API_URL ? cacheLoad() : null;
+const temGuardado = !!(guardado && Object.keys(guardado).length);
+if(temGuardado){
+  // abre na hora com a última versão vista neste aparelho
+  months=guardado; loading=false; setSyncing(true); abrirPadrao(); fillForm();
+} else { setLoading(true); render(); renderSeal(); }
 load().then(()=>{
+  setLoading(false); setSyncing(false); offline=false; cacheSave();
+  abrirPadrao(); fillForm();
+}).catch(()=>{
   setLoading(false);
-  // sem ?mes= e mês atual vazio: abre o último mês fechado
-  if(!pedido && !months[current]){ const ks=Object.keys(months).sort(); if(ks.length) current=ks[ks.length-1]; }
-  fillForm();
-}).catch(()=>{ setLoading(false); loadError=true; fillForm(); setStatus("Não foi possível carregar os meses salvos. Recarregue a página."); });
+  if(temGuardado){ offline=true; setSyncing(true); render(); renderSeal(); setStatus("Sem resposta da planilha. Recarregue a página para editar."); }
+  else { loadError=true; fillForm(); setStatus("Não foi possível carregar os meses salvos. Recarregue a página."); }
+});
 </script>
 </body>
 </html>
