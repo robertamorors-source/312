@@ -85,6 +85,11 @@
   .box input::placeholder{color:#C9C8C0}
   .field.ar .box{border-color:var(--pink)}
   .field.ar .lab{color:var(--pink)}
+  .field.vaga{margin-top:22px;padding-top:18px;border-top:1.5px dashed var(--line)}
+  .field.vaga .box{border-color:var(--ok);background:#F1FAF3}
+  .field.vaga .lab{color:var(--ok)}
+  .field.vaga .rs{color:var(--ok)}
+  .row.credit{color:var(--ok)}
   .field.invalid .box{border-color:var(--err);background:#FFF3F4}
   .field.invalid input{color:var(--err)}
   .msg{font-size:14px;font-weight:600;color:var(--err);min-height:1.2em;margin:2px 4px 10px}
@@ -144,7 +149,7 @@
       <svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0c.7 6.6 5.4 11.3 12 12-6.6.7-11.3 5.4-12 12-.7-6.6-5.4-11.3-12-12C6.6 11.3 11.3 6.6 12 0z"/></svg>
       <div class="who">Letícia paga</div>
       <div class="value" id="vL"></div>
-      <div class="chip">metade das contas</div>
+      <div class="chip" id="chipL">metade das contas</div>
     </div>
   </section>
 
@@ -163,6 +168,8 @@
         <div class="box"><span class="tile" style="background:var(--lime)">EN</span><span class="rs">R$</span><input id="energia" inputmode="decimal" placeholder="0,00"></div></label>
       <label class="field ar"><div class="lab">Ar-condicionado <small>parte da energia, só Roberta</small></div>
         <div class="box"><span class="tile" style="background:var(--pink);color:#fff">AR</span><span class="rs">R$</span><input id="ar" inputmode="decimal" placeholder="0,00"></div></label>
+      <label class="field vaga"><div class="lab">Vaga de estacionamento <small>desconto automático, entra para as duas</small></div>
+        <div class="box"><span class="tile" style="background:var(--ok);color:#fff">VG</span><span class="rs">− R$</span><input id="vaga" inputmode="decimal" placeholder="0,00"></div></label>
     </form>
     <div class="msg" id="msg" role="alert"></div>
     <button class="btn" id="save" type="button" disabled>Salvar mês</button>
@@ -195,7 +202,9 @@ const FIELDS = [
   {id:"gas", nome:"Gás"},
   {id:"energia", nome:"Energia"},
   {id:"ar", nome:"Ar-condicionado"},
+  {id:"vaga", nome:"Vaga de estacionamento"},
 ];
+const VAGA_PADRAO = 15000;   // R$ 150,00 por mês
 const MESES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 const $ = id => document.getElementById(id);
 
@@ -251,12 +260,15 @@ function fmt(c){
 /* Regra da casa, toda em centavos */
 function calc(v){
   const energiaSemAr = v.energia - v.ar;
-  const contas = v.aluguel + v.condominio + v.agua + v.gas + energiaSemAr;
+  const vaga = v.vaga || 0;                     // meses antigos sem vaga contam como 0
+  const bruto = v.aluguel + v.condominio + v.agua + v.gas + energiaSemAr;
+  const contas = bruto - vaga;                 // a vaga abate das contas divididas
   const leticia = Math.floor(contas/2);
   const metadeR = contas - leticia;            // se sobrar 1 centavo, fica com a Roberta
   const roberta = metadeR + v.ar;
-  const total = v.aluguel + v.condominio + v.agua + v.gas + v.energia;
-  return {energiaSemAr, contas, leticia, metadeR, roberta, total, sobra: metadeR-leticia, confere: roberta+leticia===total};
+  const totalContas = v.aluguel + v.condominio + v.agua + v.gas + v.energia;
+  const total = totalContas - vaga;            // o que sai do bolso das duas
+  return {energiaSemAr, vaga, bruto, totalContas, contas, leticia, metadeR, roberta, total, sobra: metadeR-leticia, confere: contas>=0 && leticia>=0 && roberta+leticia===total && total===totalContas-vaga};
 }
 
 function readForm(){
@@ -271,6 +283,13 @@ function readForm(){
   if(!errors.length && vals.ar!==null && vals.energia!==null && vals.ar>vals.energia){
     errors.push("O ar-condicionado não pode ser maior que a conta de energia.");
     $("ar").closest(".field").classList.add("invalid");
+  }
+  if(!errors.length && !missing){
+    const bruto = vals.aluguel + vals.condominio + vals.agua + vals.gas + (vals.energia - vals.ar);
+    if(vals.vaga > bruto){
+      errors.push("O desconto da vaga não pode ser maior que as contas divididas.");
+      $("vaga").closest(".field").classList.add("invalid");
+    }
   }
   return {vals, errors, missing};
 }
@@ -301,9 +320,10 @@ function render(){
     pay.classList.add("empty");
     setValue($("vR"),0); setValue($("vL"),0);
     $("chipR").textContent = "metade + ar-condicionado";
+    $("chipL").textContent = "metade das contas";
     const p=document.createElement("p"); p.className="note";
     p.textContent = errors.length ? "Corrija o campo marcado para ver a divisão." :
-      (missing===6 ? "Preencha as contas do mês. Se não teve gasto, coloque 0." : "Falta"+(missing>1?"m ":" ")+missing+" campo"+(missing>1?"s":"")+" para fechar a conta.");
+      (missing>=6 ? "Preencha as contas do mês. Se não teve gasto, coloque 0." : "Falta"+(missing>1?"m ":" ")+missing+" campo"+(missing>1?"s":"")+" para fechar a conta.");
     bd.append(p);
     return;
   }
@@ -311,25 +331,29 @@ function render(){
   const r = calc(vals);
   setValue($("vR"), r.roberta); setValue($("vL"), r.leticia);
   $("chipR").textContent = "metade + ar de R$ "+fmt(vals.ar);
+  $("chipL").textContent = r.vaga ? "metade, já com a vaga" : "metade das contas";
 
   row(bd,"Aluguel", fmt(vals.aluguel));
   row(bd,"Condomínio", fmt(vals.condominio));
   row(bd,"Água", fmt(vals.agua));
   row(bd,"Gás", fmt(vals.gas));
   row(bd,"Energia sem o ar ("+fmt(vals.energia)+" − "+fmt(vals.ar)+")", fmt(r.energiaSemAr));
-  row(bd,"Contas divididas", fmt(r.contas), "strong");
+  row(bd,"Soma das contas divididas", fmt(r.bruto), "strong");
+  row(bd,"Vaga de estacionamento (desconto)", "− "+fmt(r.vaga), "credit");
+  row(bd,"Total a dividir", fmt(r.contas), "strong");
   row(bd,"Metade para cada", fmt(r.leticia)+(r.sobra?" (+0,01 Roberta)":""), "sub");
   row(bd,"Ar-condicionado, só Roberta", "+ "+fmt(vals.ar), "accent");
   const c=document.createElement("div"); c.className="check"+(r.confere?"":" bad");
   c.textContent = r.confere
-    ? "Conferido: "+fmt(r.roberta)+" + "+fmt(r.leticia)+" = "+fmt(r.total)+", igual ao total das contas."
+    ? "Conferido: "+fmt(r.roberta)+" + "+fmt(r.leticia)+" = "+fmt(r.total)+", que é o total das contas ("+fmt(r.totalContas)+") menos a vaga ("+fmt(r.vaga)+")."
     : "Erro na conferência: a soma não bate com o total. Não use estes valores.";
   bd.append(c);
 }
 
 function fillForm(){
   const m = months[current];
-  FIELDS.forEach(f=>{ $(f.id).value = (m && m[f.id]!=null) ? fmt(m[f.id]) : ""; });
+  FIELDS.forEach(f=>{ $(f.id).value = (m && m[f.id]!=null && !Number.isNaN(m[f.id])) ? fmt(m[f.id]) : ""; });
+  if(!m || m.vaga==null || Number.isNaN(m.vaga)) $("vaga").value = fmt(VAGA_PADRAO);
   dirty=false; render(); renderMonth(); renderHistory();
   setStatus(m ? (m.atualizado ? "Salvo em "+new Date(m.atualizado).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "Salvo") : "", !!m);
 }
