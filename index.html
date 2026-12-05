@@ -31,12 +31,12 @@
     font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
   .wrap{max-width:1080px;margin:0 auto;padding:22px 16px 56px;
     display:grid;gap:16px;grid-template-columns:minmax(0,1fr);
-    grid-template-areas:"top" "cards" "inputs" "breakdown" "history"}
+    grid-template-areas:"top" "seal" "cards" "inputs" "breakdown" "history"}
   @media (min-width:900px){
     .wrap{padding:40px 28px 72px;gap:20px 28px;grid-template-columns:minmax(340px,420px) minmax(0,1fr);
-      grid-template-areas:"top top" "inputs cards" "inputs breakdown" "history history"}
+      grid-template-areas:"top top" "inputs seal" "inputs cards" "inputs breakdown" "history history";align-items:start}
   }
-  .top{grid-area:top}.cards{grid-area:cards}.inputs{grid-area:inputs}.breakdown{grid-area:breakdown}.history{grid-area:history}
+  .top{grid-area:top}.seal{grid-area:seal}.cards{grid-area:cards}.inputs{grid-area:inputs}.breakdown{grid-area:breakdown}.history{grid-area:history}
 
   /* Topo */
   .top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 4px 6px}
@@ -46,8 +46,30 @@
   .month button{border:none;background:var(--bg);color:var(--ink);width:38px;height:38px;border-radius:50%;
     font:600 20px var(--font);cursor:pointer;line-height:1}
   .month button:hover{background:var(--lime)}
+  .month button:disabled{opacity:.35;cursor:default;background:var(--bg)}
   .month-label{font-weight:700;font-size:16px;min-width:7.5ch;text-align:center;text-transform:capitalize;line-height:1.1}
   .month-label small{display:block;font-size:12px;font-weight:500;color:var(--muted)}
+
+  /* Selo do mês */
+  .seal{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;
+    border-radius:var(--r-lg);padding:16px 18px 16px 20px;background:var(--card);border:1.5px solid transparent}
+  .seal .st{display:flex;align-items:center;gap:12px;min-width:0}
+  .seal .dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--line)}
+  .seal b{display:block;font-size:17px;font-weight:700;line-height:1.2}
+  .seal small{display:block;font-size:13px;font-weight:500;color:var(--muted);margin-top:2px}
+  .seal.closed{background:#E3F4E6}
+  .seal.closed .dot{background:var(--ok)}
+  .seal.closed b{color:var(--ok)}
+  .seal.changed{background:#FFF1DC}
+  .seal.changed .dot{background:#E08A00}
+  .seal.error{background:#FDE7EA}
+  .seal.error .dot{background:var(--err)}
+  .seal.loading .dot{background:var(--muted);animation:pulse 1s ease-in-out infinite alternate}
+  @keyframes pulse{to{opacity:.25}}
+  .send{border:none;border-radius:999px;background:var(--ink);color:#fff;font:700 15px var(--font);
+    height:44px;padding:0 20px;cursor:pointer;white-space:nowrap}
+  .send[hidden]{display:none}
+  @media (max-width:420px){.send{width:100%}}
 
   /* Cards de valor */
   .cards{display:grid;gap:12px;grid-template-columns:1fr}
@@ -66,6 +88,8 @@
   .spark{position:absolute;right:22px;top:20px;width:30px;height:30px;color:var(--lime)}
   .pcard.l .spark{color:var(--ink)}
   .cards.empty .value{opacity:.3}
+  .cards.loading .value{opacity:.15}
+  .box input:disabled{color:var(--muted)}
 
   /* Painéis */
   .panel{background:var(--card);border-radius:var(--r-xl);padding:22px 20px}
@@ -138,6 +162,11 @@
     </div>
   </header>
 
+  <section class="seal loading" id="seal" aria-live="polite">
+    <div class="st"><span class="dot"></span><div><b id="sealT">Carregando os meses salvos...</b><small id="sealS">pode levar alguns segundos</small></div></div>
+    <button class="send" id="send" type="button" hidden>Enviar para a Letícia</button>
+  </section>
+
   <section class="cards" id="pay" aria-live="polite">
     <div class="pcard r">
       <svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0c.7 6.6 5.4 11.3 12 12-6.6.7-11.3 5.4-12 12-.7-6.6-5.4-11.3-12-12C6.6 11.3 11.3 6.6 12 0z"/></svg>
@@ -209,8 +238,12 @@ const MESES = ["janeiro","fevereiro","março","abril","maio","junho","julho","ag
 const $ = id => document.getElementById(id);
 
 let months = {};          // "2026-12" -> {aluguel:centavos,...}
-let current = monthKey(new Date());
+const MES_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const pedido = (()=>{ try{ const m=new URLSearchParams(location.search).get("mes"); return MES_RE.test(m||"")?m:null; }catch(e){ return null; } })();
+let current = pedido || monthKey(new Date());
 let dirty = false;
+let loading = true;
+let loadError = false;
 
 function monthKey(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
 function shiftMonth(key, n){ const [y,m]=key.split("-").map(Number); return monthKey(new Date(y, m-1+n, 1)); }
@@ -310,6 +343,15 @@ function row(parent, label, value, cls){
 }
 
 function render(){
+  if(loading){
+    const pay=$("pay"); pay.classList.add("empty","loading");
+    setValue($("vR"),0); setValue($("vL"),0);
+    $("save").disabled=true;
+    const bd=$("breakdown"); bd.textContent="";
+    const p=document.createElement("p"); p.className="note"; p.textContent="Carregando os valores da planilha..."; bd.append(p);
+    return;
+  }
+  $("pay").classList.remove("loading");
   const {vals, errors, missing} = readForm();
   $("msg").textContent = errors[0] || "";
   const ok = !errors.length && !missing;
@@ -354,8 +396,139 @@ function fillForm(){
   const m = months[current];
   FIELDS.forEach(f=>{ $(f.id).value = (m && m[f.id]!=null && !Number.isNaN(m[f.id])) ? fmt(m[f.id]) : ""; });
   if(!m || m.vaga==null || Number.isNaN(m.vaga)) $("vaga").value = fmt(VAGA_PADRAO);
-  dirty=false; render(); renderMonth(); renderHistory();
-  setStatus(m ? (m.atualizado ? "Salvo em "+new Date(m.atualizado).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "Salvo") : "", !!m);
+  dirty=false; render(); renderMonth(); renderHistory(); renderSeal();
+  setStatus(m ? "Salvo"+quando(m) : "", !!m);
+  try{ history.replaceState(null,"","?mes="+current); }catch(e){}
+}
+
+function quando(m){
+  if(!m || !m.atualizado) return "";
+  const d=new Date(m.atualizado); if(isNaN(d)) return "";
+  return " em "+d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+" às "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+}
+
+/* Selo: mostra se o mês já foi fechado */
+function renderSeal(){
+  const seal=$("seal"), m=months[current], {m:nome}=monthName(current);
+  const Nome=nome.charAt(0).toUpperCase()+nome.slice(1);
+  let cls, t, sub, envia=false;
+  if(loading){ cls="loading"; t="Carregando os meses salvos..."; sub="pode levar alguns segundos"; }
+  else if(loadError){ cls="error"; t="Não deu para carregar a planilha"; sub="Recarregue a página antes de lançar valores."; }
+  else if(m && dirty){ cls="changed"; t="Você alterou os valores de "+nome; sub="Salve de novo para atualizar o mês fechado."; }
+  else if(m){ cls="closed"; t=Nome+" está fechado"; sub="Contas feitas e salvas"+quando(m)+"."; envia=true; }
+  else { cls=""; t=Nome+" ainda não foi fechado"; sub="Preencha as contas e toque em Salvar mês."; }
+  seal.className="seal"+(cls?" "+cls:"");
+  $("sealT").textContent=t; $("sealS").textContent=sub;
+  $("send").hidden=!envia;
+}
+
+function setLoading(on){
+  loading=on;
+  FIELDS.forEach(f=>{ $(f.id).disabled=on; });
+  $("prev").disabled=on; $("next").disabled=on;
+}
+
+/* Resumo para mandar à Letícia, sempre com os valores salvos */
+function resumo(){
+  const m=months[current]; if(!m) return null;
+  const r=calc(m); if(!r.confere) return null;
+  const {m:nome,y}=monthName(current);
+  const link=location.origin+location.pathname+"?mes="+current;
+  return "Contas do 312, "+nome+" de "+y+"\nRoberta: R$ "+fmt(r.roberta)+"\nLetícia: R$ "+fmt(r.leticia)+"\nConta completa: "+link;
+}
+/* ---------- Imagem do resumo (1080px, para WhatsApp) ---------- */
+function rrect(x,c,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+async function gerarImagem(){
+  const m=months[current]; if(!m) return null;
+  const r=calc(m); if(!r.confere) return null;
+  try{ await Promise.all(["800","700","600","500"].map(w=>document.fonts.load(w+" 40px Urbanist"))); }catch(e){}
+  const {m:nome,y}=monthName(current), Nome=nome.charAt(0).toUpperCase()+nome.slice(1);
+  const linhas=[["Aluguel",fmt(m.aluguel)],["Condomínio",fmt(m.condominio)],["Água",fmt(m.agua)],["Gás",fmt(m.gas)],
+    ["Energia sem o ar",fmt(r.energiaSemAr)],["Vaga de estacionamento","− "+fmt(r.vaga),"ok"],
+    ["Total a dividir",fmt(r.contas),"strong"],["Metade para cada",fmt(r.leticia)+(r.sobra?" (+0,01 Roberta)":""),"sub"],
+    ["Ar-condicionado, só Roberta","+ "+fmt(m.ar),"pink"]];
+  const W=1080, P=72, CW=W-2*P, RH=62, BH=56+linhas.length*RH+40+96+48;
+  const ch=300, panelTop=P+190+64+28+ch+40, H=panelTop+BH+120;
+  const cv=document.createElement("canvas"); cv.width=W; cv.height=H; const c=cv.getContext("2d");
+  const F=(w,s)=>w+" "+s+"px Urbanist, Arial, sans-serif";
+  c.fillStyle="#ECEBE5"; c.fillRect(0,0,W,H);
+  c.textBaseline="alphabetic";
+  // topo
+  c.fillStyle="#161616"; c.font=F(800,120); c.fillText("312",P-4,P+100);
+  c.fillStyle="#6B6A63"; c.font=F(500,30); c.fillText("contas da casa",P,P+146);
+  c.textAlign="right"; c.fillStyle="#161616"; c.font=F(700,52); c.fillText(Nome,W-P,P+62);
+  c.fillStyle="#6B6A63"; c.font=F(500,32); c.fillText(String(y),W-P,P+106); c.textAlign="left";
+  // selo
+  let yy=P+190;
+  rrect(P,c,yy,CW,64,32); c.fillStyle="#E3F4E6"; c.fill();
+  c.fillStyle="#2E7D4F"; c.beginPath(); c.arc(P+36,yy+32,9,0,7); c.fill();
+  c.font=F(700,28); c.fillText("Fechado"+quando(m),P+60,yy+42);
+  // cards
+  yy+=64+28; const cwid=(CW-24)/2;
+  const card=(x,bg,fg,quem,val,chip,chipBg,chipFg)=>{
+    rrect(x,c,yy,cwid,ch,44); c.fillStyle=bg; c.fill();
+    c.fillStyle=fg; c.globalAlpha=.85; c.font=F(600,30); c.fillText(quem,x+36,yy+62); c.globalAlpha=1;
+    const [a,b]=fmt(val).split(",");
+    // mede R$ + inteiro + centavos juntos e reduz até caber no card
+    let big=96; for(;;){ const rs0=Math.round(big*.42), cs0=Math.round(big*.5);
+      c.font=F(600,rs0); let w=c.measureText("R$").width+10; c.font=F(700,big); w+=c.measureText(a).width; c.font=F(600,cs0); w+=c.measureText(","+b).width;
+      if(w<=cwid-72 || big<=40) break; big-=2; }
+    const rs=Math.round(big*.42), cs=Math.round(big*.5);
+    c.font=F(600,rs); const wRs=c.measureText("R$").width+10;
+    c.fillText("R$",x+36,yy+170-big*.42);
+    c.font=F(700,big); c.fillText(a,x+36+wRs,yy+170); const wa=c.measureText(a).width;
+    c.font=F(600,cs); c.fillText(","+b,x+36+wRs+wa,yy+170);
+    c.font=F(600,24); const tw=c.measureText(chip).width;
+    rrect(x+36,c,yy+214,Math.min(tw+32,cwid-72),48,14); c.fillStyle=chipBg; c.fill();
+    c.fillStyle=chipFg; c.fillText(chip,x+52,yy+246);
+  };
+  card(P,"#161616","#FFFFFF","Roberta paga",r.roberta,"metade + ar de R$ "+fmt(m.ar),"#C9F27B","#161616");
+  card(P+cwid+24,"#C9F27B","#161616","Letícia paga",r.leticia,"metade, já com a vaga","rgba(255,255,255,.55)","#161616");
+  // conta aberta
+  yy+=ch+40;
+  rrect(P,c,yy,CW,BH,44); c.fillStyle="#F7F7F3"; c.fill();
+  const x0=P+40, x1=W-P-40; let ry=yy+56;
+  c.fillStyle="#161616"; c.font=F(700,32); c.fillText("Como chegamos nisso",x0,ry); ry+=24;
+  linhas.forEach(([l,v,k])=>{
+    ry+=RH;
+    if(k==="strong"){ c.fillStyle="#DDDCD4"; c.fillRect(x0,ry-RH+20,x1-x0,2); }
+    c.fillStyle= k==="ok"?"#2E7D4F": k==="pink"?"#FF4F8B": k==="sub"?"#6B6A63":"#161616";
+    c.font=F(k==="strong"?700:500,28); c.textAlign="left"; c.fillText(l,x0,ry);
+    c.font=F(k==="strong"?800:600,28); c.textAlign="right"; c.fillText(v,x1,ry); c.textAlign="left";
+  });
+  ry+=36;
+  rrect(x0,c,ry,x1-x0,84,24); c.fillStyle="#E3F4E6"; c.fill();
+  c.fillStyle="#2E7D4F"; c.font=F(600,24);
+  c.fillText("Conferido: "+fmt(r.roberta)+" + "+fmt(r.leticia)+" = "+fmt(r.total),x0+28,ry+36);
+  c.fillText("total das contas ("+fmt(r.totalContas)+") menos a vaga ("+fmt(r.vaga)+")",x0+28,ry+68);
+  // rodapé
+  c.fillStyle="#6B6A63"; c.font=F(500,24); c.textAlign="center";
+  c.fillText("conta completa no link do 312",W/2,H-50); c.textAlign="left";
+  return await new Promise(res=>cv.toBlob(res,"image/png"));
+}
+async function enviar(){
+  const txt=resumo(); if(!txt) return;
+  const btn=$("send"); btn.disabled=true; const old=btn.textContent; btn.textContent="Gerando imagem...";
+  try{
+    let blob=null; try{ blob=await gerarImagem(); }catch(e){}
+    const nomeArq="312-"+current+".png";
+    if(blob){
+      const file=new File([blob],nomeArq,{type:"image/png"});
+      if(navigator.canShare && navigator.canShare({files:[file]})){
+        try{ await navigator.share({files:[file], text:txt}); return; }
+        catch(e){ if(e && e.name==="AbortError") return; }
+      }
+      // computador: baixa a imagem e copia o texto
+      const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=nomeArq;
+      document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+      let ok=false; try{ await navigator.clipboard.writeText(txt); ok=true; }catch(e){}
+      setStatus("Imagem baixada"+(ok?" e resumo copiado":"")+". É só mandar no grupo.", true);
+      return;
+    }
+    if(navigator.share){ try{ await navigator.share({title:"Contas do 312", text:txt}); return; }catch(e){ if(e && e.name==="AbortError") return; } }
+    let ok=false; try{ await navigator.clipboard.writeText(txt); ok=true; }catch(e){}
+    setStatus(ok ? "Resumo copiado. É só colar no grupo." : "Não deu para gerar o resumo. Mande o link desta página.", ok);
+  } finally { btn.disabled=false; btn.textContent=old; }
 }
 
 function renderMonth(){
@@ -435,24 +608,31 @@ async function save(){
   }
   months=cleanMonths(data.months);
   if(!months[mes]) months[mes]=rec;
+  loadError=false;
   try{ fillForm(); }catch(e){ setStatus("Salvo, mas a página não conseguiu atualizar. Recarregue."); }
 }
 
 /* ---------- Eventos ---------- */
 FIELDS.forEach(f=>{
   const el=$(f.id);
-  el.addEventListener("input",()=>{ dirty=true; setStatus("Alterações não salvas"); render(); });
+  el.addEventListener("input",()=>{ dirty=true; setStatus("Alterações não salvas"); render(); renderSeal(); });
   el.addEventListener("blur",()=>{ const c=parseCents(el.value); if(c!==null && !Number.isNaN(c)) el.value=fmt(c); });
   el.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); const i=FIELDS.findIndex(x=>x.id===f.id); if(i<FIELDS.length-1) $(FIELDS[i+1].id).focus(); else el.blur(); } });
 });
 $("save").onclick=save;
+$("send").onclick=enviar;
 $("prev").onclick=()=>{ if(confirmLeave()){ current=shiftMonth(current,-1); fillForm(); } };
 $("next").onclick=()=>{ if(confirmLeave()){ current=shiftMonth(current,1); fillForm(); } };
 window.addEventListener("beforeunload",e=>{ if(dirty){ e.preventDefault(); e.returnValue=""; } });
 
 $("foot").textContent = API_URL ? "Os valores ficam salvos na planilha da casa." : "Modo prévia: os valores ficam salvos só neste aparelho.";
-renderMonth();
-load().then(fillForm).catch(()=>{ fillForm(); setStatus("Não foi possível carregar os meses salvos. Recarregue a página."); });
+renderMonth(); setLoading(true); render(); renderSeal();
+load().then(()=>{
+  setLoading(false);
+  // sem ?mes= e mês atual vazio: abre o último mês fechado
+  if(!pedido && !months[current]){ const ks=Object.keys(months).sort(); if(ks.length) current=ks[ks.length-1]; }
+  fillForm();
+}).catch(()=>{ setLoading(false); loadError=true; fillForm(); setStatus("Não foi possível carregar os meses salvos. Recarregue a página."); });
 </script>
 </body>
 </html>
