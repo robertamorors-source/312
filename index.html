@@ -394,12 +394,23 @@ const LS="casa312";
 function lsLoad(){ try{ return JSON.parse(localStorage.getItem(LS))||{}; }catch(e){ return {}; } }
 function lsSave(){ try{ localStorage.setItem(LS, JSON.stringify(months)); }catch(e){} }
 
+/* Só aceita meses no formato 2026-12, com números válidos */
+function cleanMonths(obj){
+  const out={};
+  Object.keys(obj||{}).forEach(k=>{
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(k)) return;
+    const m=obj[k], ok=FIELDS.filter(f=>f.id!=="vaga").every(f=>Number.isSafeInteger(m[f.id]) && m[f.id]>=0);
+    if(ok) out[k]=m;
+  });
+  return out;
+}
+
 async function load(){
-  if(!API_URL){ months=lsLoad(); return; }
+  if(!API_URL){ months=cleanMonths(lsLoad()); return; }
   setStatus("Carregando...");
   const res = await fetch(API_URL+"?t="+Date.now());
   const data = await res.json();
-  months = data.months || {};
+  months = cleanMonths(data.months);
 }
 
 async function save(){
@@ -407,18 +418,24 @@ async function save(){
   if(errors.length||missing) return;
   const r=calc(vals); if(!r.confere) return;
   const rec={...vals, atualizado:new Date().toISOString()};
-  $("save").disabled=true; setStatus("Salvando...");
+  $("save").disabled=true; setStatus("Salvando... (pode levar alguns segundos)");
+  const mes=current;
+  if(!API_URL){ months[mes]=rec; lsSave(); fillForm(); return; }
+  let data;
   try{
-    if(API_URL){
-      const res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({mes:current, ...rec})});
-      const data=await res.json(); if(!data.ok) throw new Error(data.erro||"falha");
-      months=data.months||months; months[current]=months[current]||rec;
-    } else { months[current]=rec; lsSave(); }
-    fillForm();
+    const res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({mes, ...rec})});
+    data=await res.json();
   }catch(e){
-    setStatus("Não foi possível salvar. Verifique a internet e tente de novo.");
-    $("save").disabled=false;
+    setStatus("Sem resposta da planilha. Confira a conexão e toque em Salvar de novo.");
+    $("save").disabled=false; return;
   }
+  if(!data || !data.ok){
+    setStatus("A planilha recusou os valores: "+((data&&data.erro)||"motivo desconhecido")+".");
+    $("save").disabled=false; return;
+  }
+  months=cleanMonths(data.months);
+  if(!months[mes]) months[mes]=rec;
+  try{ fillForm(); }catch(e){ setStatus("Salvo, mas a página não conseguiu atualizar. Recarregue."); }
 }
 
 /* ---------- Eventos ---------- */
